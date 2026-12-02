@@ -19,8 +19,11 @@ type searchResponse struct {
 }
 
 type pullResponse struct {
-	Body string `json:"body"`
-	Head struct {
+	HTMLURL string `json:"html_url"`
+	Number  int    `json:"number"`
+	Title   string `json:"title"`
+	Body    string `json:"body"`
+	Head    struct {
 		SHA string `json:"sha"`
 		Ref string `json:"ref"`
 	} `json:"head"`

@@ -37,22 +37,27 @@ func New(pat, teamSlug string, maxAgeDays int, timeout time.Duration) *Client {
 	}
 }
 
-func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
+const (
+	acceptJSON = "application/vnd.github+json"
+	acceptRaw  = "application/vnd.github.raw+json"
+)
+
+func (c *Client) send(ctx context.Context, method, path, accept string, body any) (*http.Response, error) {
 	var reader io.Reader
 	if body != nil {
 		encoded, err := json.Marshal(body)
 		if err != nil {
-			return fmt.Errorf("encoding request body: %w", err)
+			return nil, fmt.Errorf("encoding request body: %w", err)
 		}
 		reader = bytes.NewReader(encoded)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, reader)
 	if err != nil {
-		return fmt.Errorf("building request: %w", err)
+		return nil, fmt.Errorf("building request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+c.pat)
-	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Accept", accept)
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -60,19 +65,29 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", method, path, err)
+		return nil, fmt.Errorf("%s %s: %w", method, path, err)
 	}
-	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		defer resp.Body.Close()
 		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return &APIError{
+		return nil, &APIError{
 			Method:     method,
 			Path:       path,
 			StatusCode: resp.StatusCode,
 			Body:       strings.TrimSpace(string(snippet)),
 		}
 	}
+
+	return resp, nil
+}
+
+func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
+	resp, err := c.send(ctx, method, path, acceptJSON, body)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
 
 	if out == nil {
 		return nil
@@ -81,6 +96,25 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 		return fmt.Errorf("decoding %s %s response: %w", method, path, err)
 	}
 	return nil
+}
+
+func (c *Client) doRaw(ctx context.Context, path, accept string) (string, error) {
+	var text string
+	err := c.withRetry(ctx, func() error {
+		resp, err := c.send(ctx, http.MethodGet, path, accept, nil)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+
+		b, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return fmt.Errorf("reading GET %s response: %w", path, err)
+		}
+		text = string(b)
+		return nil
+	})
+	return text, err
 }
 
 type APIError struct {
@@ -99,7 +133,13 @@ func (e *APIError) Retryable() bool {
 }
 
 func (c *Client) doWithRetry(ctx context.Context, method, path string, body any, out any) error {
-	err := c.do(ctx, method, path, body, out)
+	return c.withRetry(ctx, func() error {
+		return c.do(ctx, method, path, body, out)
+	})
+}
+
+func (c *Client) withRetry(ctx context.Context, attempt func() error) error {
+	err := attempt()
 	if err == nil {
 		return nil
 	}
@@ -115,5 +155,5 @@ func (c *Client) doWithRetry(ctx context.Context, method, path string, body any,
 	case <-time.After(c.RetryDelay):
 	}
 
-	return c.do(ctx, method, path, body, out)
+	return attempt()
 }
