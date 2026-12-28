@@ -2,3 +2,5 @@
 .env
 state.json
 .superpowers/
+briefings.jsonl
+state.json.tmp
