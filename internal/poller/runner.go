@@ -40,7 +40,9 @@ func (r *Runner) RunOnce(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listing review requests: %w", err)
 	}
-	for _, pr := range r.State.Pending(prs) {
+	pending := r.State.Pending(prs)
+	slog.Info("polled for review requests", "open_prs", len(prs), "pending", len(pending))
+	for _, pr := range pending {
 		if err := r.handlePR(ctx, pr); err != nil {
 			return err
 		}

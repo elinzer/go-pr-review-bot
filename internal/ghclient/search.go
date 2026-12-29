@@ -32,7 +32,7 @@ type pullResponse struct {
 func (c *Client) searchQuery() string {
 	cutoff := c.Now().UTC().AddDate(0, 0, -c.maxAgeDays).Format("2006-01-02")
 	return fmt.Sprintf(
-		"is:pr is:open -is:draft team-review-requested:%s created:>=%s",
+		"is:pr is:open -is:draft -author:@me team-review-requested:%s created:>=%s",
 		c.teamSlug, cutoff,
 	)
 }
