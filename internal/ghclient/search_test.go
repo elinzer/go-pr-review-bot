@@ -33,6 +33,7 @@ func TestSearchQueryShape(t *testing.T) {
 		"is:pr",
 		"is:open",
 		"-is:draft",
+		"-author:@me",
 		"team-review-requested:my-team",
 		"created:>=2026-07-15",
 	} {

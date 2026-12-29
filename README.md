@@ -47,7 +47,13 @@ sed -e "s|__PROJECT_PATH__|$(pwd)|g" -e "s|__HOME__|$HOME|g" \
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.elinzer.go-pr-review-bot.plist
 ```
 
-Each run starts a fresh process, so a rebuilt binary or an edited `.env` takes effect at the next poll without reloading the agent.
+An edited `.env` takes effect at the next poll. A rebuilt binary needs a reload, because launchd pins the binary's code hash when the agent loads and kills any other build with `OS_REASON_CODESIGNING`:
+
+```bash
+go build -o pr-review-bot ./cmd/pr-review-bot
+launchctl bootout gui/$(id -u)/com.elinzer.go-pr-review-bot
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.elinzer.go-pr-review-bot.plist
+```
 
 If the project lives under `~/Documents`, `~/Desktop`, or `~/Downloads`, macOS may ask whether `pr-review-bot` can access that folder. Allow it: until you answer, the run hangs with an empty log. Rebuilding the binary can trigger the prompt again.
 
@@ -77,7 +83,7 @@ To remove it for good, pause it and delete the plist from `~/Library/LaunchAgent
 - `state.json`: which PRs are done
 - `briefings.jsonl`: one event per briefing, skip, failure, and digest
 
-A PR is briefed once; new pushes don't trigger another briefing. After three failed attempts the bot gives up on a PR. A PR whose diff alone exceeds the input budget gets a short "too large to brief" notice and no model call.
+PRs you authored are skipped, based on the account that owns `GITHUB_PAT`; use `-pr` to brief one anyway. A PR is briefed once; new pushes don't trigger another briefing. After three failed attempts the bot gives up on a PR. A PR whose diff alone exceeds the input budget gets a short "too large to brief" notice and no model call.
 
 ## Differences from the Python bot
 
